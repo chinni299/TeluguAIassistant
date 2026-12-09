@@ -12,7 +12,8 @@ sudo apt-get install -y docker.io git curl
 sudo systemctl enable --now docker
 
 if ! command -v cloudflared >/dev/null 2>&1; then
-  curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb -o /tmp/cloudflared.deb
+  ARCH=$(dpkg --print-architecture)
+  curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${ARCH}.deb" -o /tmp/cloudflared.deb
   sudo dpkg -i /tmp/cloudflared.deb
   rm -f /tmp/cloudflared.deb
 fi
