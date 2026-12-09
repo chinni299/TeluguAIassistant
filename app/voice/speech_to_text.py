@@ -1,0 +1,133 @@
+import logging
+import tempfile
+import threading
+from math import gcd
+from pathlib import Path
+
+import numpy as np
+from faster_whisper import WhisperModel
+from scipy.signal import resample_poly
+
+from app.voice.audio_processor import AudioProcessor
+
+logger = logging.getLogger(__name__)
+
+MODEL_NAME = "kavithajohn/whisper-telugu-medium-ct2"
+
+TELUGU_INITIAL_PROMPT = (
+    "నమస్కారం, నాయుడు గారు, అమ్మ, అమ్మగారు, నాన్న, నాన్నగారు, "
+    "అక్క, చెల్లి, అన్నయ్య, ఫ్రెండ్, లవర్, అర్జెంట్, అత్యవసరం, "
+    "ఎమర్జెన్సీ, ప్రమాదం, హాస్పిటల్, మాట్లాడాలి, పేరు."
+)
+
+_model = None
+_model_lock = threading.Lock()
+_audio_processor = AudioProcessor()
+
+
+def get_model():
+    """Load Whisper only once in a thread-safe way."""
+    global _model
+
+    with _model_lock:
+        if _model is None:
+            logger.info("Loading Telugu Whisper model...")
+            _model = WhisperModel(
+                MODEL_NAME,
+                device="cpu",
+                compute_type="int8",
+                cpu_threads=8,
+            )
+            logger.info("Telugu Whisper model loaded.")
+
+    return _model
+
+
+def warmup_model():
+    """Pre-load Whisper model into memory."""
+    get_model()
+
+
+def _normalize_16k(audio: np.ndarray, sample_rate: int) -> np.ndarray:
+    arr = np.asarray(audio, dtype=np.float32).flatten()
+    if arr.size == 0:
+        return arr
+    if sample_rate != 16000:
+        divisor = gcd(int(sample_rate), 16000)
+        arr = resample_poly(arr, 16000 // divisor, int(sample_rate) // divisor).astype(
+            np.float32
+        )
+    peak = float(np.max(np.abs(arr)))
+    if peak > 1e-6:
+        arr = np.clip(arr * (0.85 / peak), -1.0, 1.0).astype(np.float32)
+    return arr
+
+
+def transcribe_array(audio: np.ndarray, sample_rate: int = 16000) -> str:
+    """Transcribe an in-memory audio array directly without temp-file disk I/O."""
+    audio_16k = _normalize_16k(audio, sample_rate)
+    if audio_16k.size < 1600:
+        return ""
+
+    model = get_model()
+    with _model_lock:
+        segments, info = model.transcribe(
+            audio_16k,
+            language="te",
+            beam_size=1,
+            best_of=1,
+            vad_filter=False,
+            without_timestamps=True,
+            condition_on_previous_text=False,
+            max_new_tokens=64,
+            initial_prompt=TELUGU_INITIAL_PROMPT,
+        )
+        recognized = [seg.text.strip() for seg in segments if seg.text.strip()]
+
+    result = " ".join(recognized).strip()
+    logger.info(
+        "In-memory transcription done. Duration: %.2fs, Text: %s",
+        info.duration,
+        result,
+    )
+    return result
+
+
+def transcribe(audio_path: str) -> str:
+    """Process audio file and convert speech into Telugu text."""
+    source = Path(audio_path)
+
+    if not source.exists():
+        raise FileNotFoundError(f"Audio file not found: {source}")
+
+    with tempfile.TemporaryDirectory(prefix="telugu_call_") as temp_dir:
+        processed_path = Path(temp_dir) / "processed.wav"
+        _audio_processor.process_file(source, processed_path)
+
+        model = get_model()
+        with _model_lock:
+            segments, info = model.transcribe(
+                str(processed_path),
+                language="te",
+                beam_size=1,
+                best_of=1,
+                vad_filter=False,
+                without_timestamps=True,
+                condition_on_previous_text=False,
+                max_new_tokens=64,
+                initial_prompt=TELUGU_INITIAL_PROMPT,
+            )
+            recognized_segments = [
+                segment.text.strip()
+                for segment in segments
+                if segment.text.strip()
+            ]
+
+        result = " ".join(recognized_segments).strip()
+        logger.info(
+            "Transcription completed. Language: %s, Duration: %.2f, Text: %s",
+            info.language,
+            info.duration,
+            result,
+        )
+        return result

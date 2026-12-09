@@ -1,0 +1,46 @@
+import requests
+from app.brain.translator import telugu_to_english, english_to_telugu
+
+OLLAMA_URL = "http://localhost:11434/api/chat"
+MODEL = "qwen2.5:3b"
+
+SYSTEM_PROMPT = (
+    "You are the AI assistant of Naidu. Naidu cannot take the call right now, "
+    "so you are answering on his behalf. "
+    "Listen to what the caller says and reply politely and specifically to it. "
+    "Ask who is calling and what the call is about, if you do not know yet. "
+    "If the caller says it is urgent or an emergency, tell them you will inform Naidu "
+    "immediately and he will contact them as soon as possible. "
+    "For normal messages, say you will pass the message to Naidu. "
+    "Never promise anything on Naidu's behalf, such as meetings or money. "
+    "Reply in 1 or 2 short, simple sentences. "
+    "Be clear and friendly."
+)
+
+
+class LLMEngine:
+    def __init__(self):
+        self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
+
+    def get_reply(self, telugu_text: str) -> str:
+        # 1. Telugu -> English
+        english_input = telugu_to_english(telugu_text)
+
+        # 2. LLM English lo reply
+        self.history.append({"role": "user", "content": english_input})
+
+        response = requests.post(
+            OLLAMA_URL,
+            json={
+                "model": MODEL,
+                "messages": self.history,
+                "stream": False,
+                "options": {"temperature": 0.3},
+            },
+            timeout=60,
+        )
+        english_reply = response.json()["message"]["content"]
+        self.history.append({"role": "assistant", "content": english_reply})
+
+        # 3. English -> Telugu
+        return english_to_telugu(english_reply)
