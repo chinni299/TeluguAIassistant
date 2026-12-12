@@ -577,10 +577,25 @@ class LLMEngine:
             if ollama_reply:
                 reply = ollama_reply
             elif not self.relationship and not self.caller_name:
-                reply = (
+                last_assistant = next(
+                    (
+                        item["content"]
+                        for item in reversed(self.history)
+                        if item["role"] == "assistant"
+                    ),
+                    "",
+                )
+                repeat_prompt = (
                     f"మీరు చెప్పింది విన్నాను అండి. {self.owner_name} గారికి పూర్తి సమాచారం "
                     f"ఇవ్వడానికి, దయచేసి మీ పేరు మరియు {self.owner_name} గారికి ఏమవుతారో చెప్తారా?"
                 )
+                if last_assistant == repeat_prompt:
+                    reply = (
+                        f"సరే అండి, నేను నోట్ చేసుకున్నాను. {self.owner_name} గారికి ఏదైనా "
+                        "ముఖ్యమైన విషయం చెప్పాలంటే చెప్పండి, నేను వెంటనే తెలియజేస్తాను."
+                    )
+                else:
+                    reply = repeat_prompt
             else:
                 name_part = f" {self.caller_name} గారు" if self.caller_name else ""
                 reply = (

@@ -275,7 +275,7 @@ class TelephonyManager:
             frame_duration_ms=30,
             silence_duration_ms=450,
             speech_threshold=0.025,
-            min_speech_duration_ms=210,
+            min_speech_duration_ms=300,
             max_duration_seconds=7.0,
         )
         pcm_buffer = np.array([], dtype=np.float32)
@@ -299,8 +299,8 @@ class TelephonyManager:
                         }
                     )
                 )
-            # Briefly guard against speaker echo while audio starts playing
-            ignore_until = time.monotonic() + min(playback_secs * 0.6, 4.0)
+            # Guard against speaker echo for the full playback duration
+            ignore_until = time.monotonic() + min(playback_secs + 0.35, 10.0)
             pcm_buffer = np.array([], dtype=np.float32)
             vad.reset()
 

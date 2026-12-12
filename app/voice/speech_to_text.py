@@ -72,13 +72,25 @@ def _transcribe_via_groq(wav_path: Path) -> str:
                 data={
                     "model": settings.groq_whisper_model,
                     "language": "te",
-                    "prompt": TELUGU_INITIAL_PROMPT,
-                    "response_format": "json",
+                    "temperature": "0",
+                    "response_format": "verbose_json",
                 },
                 timeout=15.0,
             )
         response.raise_for_status()
-        text = str(response.json().get("text", "")).strip()
+        payload = response.json()
+        segments = payload.get("segments") or []
+        if segments:
+            valid = [
+                str(seg.get("text", "")).strip()
+                for seg in segments
+                if float(seg.get("no_speech_prob", 0.0)) < 0.65
+                and float(seg.get("avg_logprob", 0.0)) > -1.0
+                and str(seg.get("text", "")).strip()
+            ]
+            text = " ".join(valid).strip()
+        else:
+            text = str(payload.get("text", "")).strip()
         logger.info("Groq Whisper transcription completed. Text: %s", text)
         return text
     except Exception as exc:
