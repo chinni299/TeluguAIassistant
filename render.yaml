@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: telugu-ai-call-assistant
+    runtime: python
+    plan: free
+    branch: AInaidu
+    buildCommand: pip install --no-cache-dir -r requirements-render.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: ENABLE_LOCAL_WHISPER
+        value: "false"
+      - key: USE_OLLAMA_FALLBACK
+        value: "false"
+      - key: SEND_CALL_SUMMARY
+        value: "true"
+      - key: OWNER_NAME
+        value: నాయుడు
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: EXOTEL_ACCOUNT_SID
+        sync: false
+      - key: EXOTEL_API_KEY
+        sync: false
+      - key: EXOTEL_API_TOKEN
+        sync: false
+      - key: EXOTEL_EXOPHONE
+        sync: false

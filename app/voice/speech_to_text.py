@@ -4,10 +4,12 @@ import threading
 from math import gcd
 from pathlib import Path
 
+import httpx
 import numpy as np
-from faster_whisper import WhisperModel
+import soundfile as sf
 from scipy.signal import resample_poly
 
+from app.config import settings
 from app.voice.audio_processor import AudioProcessor
 
 logger = logging.getLogger(__name__)
@@ -31,6 +33,8 @@ def get_model():
 
     with _model_lock:
         if _model is None:
+            from faster_whisper import WhisperModel
+
             logger.info("Loading Telugu Whisper model...")
             _model = WhisperModel(
                 MODEL_NAME,
@@ -44,8 +48,42 @@ def get_model():
 
 
 def warmup_model():
-    """Pre-load Whisper model into memory."""
+    """Pre-load Whisper model into memory only when local Whisper is enabled."""
+    if not settings.enable_local_whisper:
+        logger.info("Skipping local Whisper warmup (ENABLE_LOCAL_WHISPER=false).")
+        return
     get_model()
+
+
+def _transcribe_via_groq(wav_path: Path) -> str:
+    """Transcribe a WAV file using Groq's hosted Whisper API (0 MB local RAM)."""
+    if not settings.groq_api_key:
+        logger.warning(
+            "ENABLE_LOCAL_WHISPER=false and GROQ_API_KEY is not set; returning empty transcription."
+        )
+        return ""
+
+    try:
+        with wav_path.open("rb") as audio_file:
+            response = httpx.post(
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+                files={"file": (wav_path.name, audio_file, "audio/wav")},
+                data={
+                    "model": settings.groq_whisper_model,
+                    "language": "te",
+                    "prompt": TELUGU_INITIAL_PROMPT,
+                    "response_format": "json",
+                },
+                timeout=15.0,
+            )
+        response.raise_for_status()
+        text = str(response.json().get("text", "")).strip()
+        logger.info("Groq Whisper transcription completed. Text: %s", text)
+        return text
+    except Exception as exc:
+        logger.error("Groq Whisper transcription failed: %s", exc)
+        return ""
 
 
 def _normalize_16k(audio: np.ndarray, sample_rate: int) -> np.ndarray:
@@ -68,6 +106,12 @@ def transcribe_array(audio: np.ndarray, sample_rate: int = 16000) -> str:
     audio_16k = _normalize_16k(audio, sample_rate)
     if audio_16k.size < 1600:
         return ""
+
+    if not settings.enable_local_whisper:
+        with tempfile.TemporaryDirectory(prefix="telugu_groq_") as temp_dir:
+            wav_path = Path(temp_dir) / "utterance.wav"
+            sf.write(str(wav_path), audio_16k, 16000, subtype="PCM_16")
+            return _transcribe_via_groq(wav_path)
 
     model = get_model()
     with _model_lock:
@@ -103,6 +147,9 @@ def transcribe(audio_path: str) -> str:
     with tempfile.TemporaryDirectory(prefix="telugu_call_") as temp_dir:
         processed_path = Path(temp_dir) / "processed.wav"
         _audio_processor.process_file(source, processed_path)
+
+        if not settings.enable_local_whisper:
+            return _transcribe_via_groq(processed_path)
 
         model = get_model()
         with _model_lock:

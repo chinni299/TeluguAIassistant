@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen2.5:3b"
     use_ollama_fallback: bool = False
 
+    # Cloud / Lightweight STT
+    enable_local_whisper: bool = True
+    groq_api_key: str = ""
+    groq_whisper_model: str = "whisper-large-v3-turbo"
+
     # Audio
     audio_sample_rate: int = 16000
     audio_channels: int = 1
