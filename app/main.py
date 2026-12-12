@@ -19,9 +19,26 @@ from app.telephony.sip_manager import TelephonyManager
 from app.voice.speech_to_text import transcribe, warmup_model
 
 
+def _startup_warmup() -> None:
+    warmup_model()
+    try:
+        cached = call_manager.cache_dir / "greeting.mp3"
+        if not cached.exists() or cached.stat().st_size == 0:
+            from app.voice.text_to_speech import synthesize
+
+            greeting = (
+                f"నమస్కారం అండి! నేను {settings.owner_name} గారి AI అసిస్టెంట్‌ని. "
+                "ఆయన ప్రస్తుతం బిజీగా ఉన్నారు. మీరు ఎవరు మాట్లాడుతున్నారు, "
+                f"{settings.owner_name} గారికి ఏమవుతారో చెప్తారా?"
+            )
+            synthesize(greeting, str(cached))
+    except Exception:
+        pass
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    threading.Thread(target=warmup_model, daemon=True).start()
+    threading.Thread(target=_startup_warmup, daemon=True).start()
     yield
 
 

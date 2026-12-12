@@ -273,10 +273,10 @@ class TelephonyManager:
         vad = VoiceActivityDetector(
             sample_rate=sample_rate,
             frame_duration_ms=30,
-            silence_duration_ms=450,
+            silence_duration_ms=380,
             speech_threshold=0.025,
-            min_speech_duration_ms=300,
-            max_duration_seconds=7.0,
+            min_speech_duration_ms=280,
+            max_duration_seconds=5.0,
         )
         pcm_buffer = np.array([], dtype=np.float32)
         ignore_until = 0.0
@@ -300,7 +300,7 @@ class TelephonyManager:
                     )
                 )
             # Guard against speaker echo for the full playback duration
-            ignore_until = time.monotonic() + min(playback_secs + 0.35, 10.0)
+            ignore_until = time.monotonic() + min(playback_secs + 0.15, 10.0)
             pcm_buffer = np.array([], dtype=np.float32)
             vad.reset()
 

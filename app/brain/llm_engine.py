@@ -563,8 +563,23 @@ class LLMEngine:
         elif text.strip() in ("ఆ", "ఆఁ", "ఆఁ ఆఁ", "ఉమ్", "అవును", "హా", "uh", "um", "hmm"):
             reply = "చెప్పండి అండి, నేను వింటున్నాను."
 
-        # 12. Closing / Thank you
-        elif any(word in text.lower() for word in ("ధన్యవాదాలు", "థ్యాంక్స్", "సరే అండి", "బై", "bye", "thank")):
+        # 12. Closing / Thank you / Nothing else
+        elif any(
+            word in text.lower()
+            for word in (
+                "ధన్యవాదాలు",
+                "థ్యాంక్స్",
+                "సరే అండి",
+                "బై",
+                "bye",
+                "thank",
+                "పర్లేదు",
+                "పలేదు",
+                "ఏం లేదు",
+                "చాలు",
+                "nothing",
+            )
+        ) or text.strip() in ("లేదు", "నో", "no"):
             name_part = f" {self.caller_name} గారు" if self.caller_name else ""
             reply = (
                 f"ధన్యవాదాలు{name_part}! మీ సమాచారం {self.owner_name} గారికి తెలియజేస్తాను. "
