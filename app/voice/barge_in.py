@@ -4,7 +4,10 @@ import threading
 import time
 
 import numpy as np
-import sounddevice as sd
+try:
+    import sounddevice as sd
+except (ImportError, OSError):
+    sd = None
 
 logger = logging.getLogger(__name__)
 

@@ -4,7 +4,10 @@ import subprocess
 import tempfile
 import threading
 
-import sounddevice as sd
+try:
+    import sounddevice as sd
+except (ImportError, OSError):
+    sd = None
 import soundfile as sf
 
 
